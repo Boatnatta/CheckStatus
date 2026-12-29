@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ร้านของจอจอ - เช็คสถานะตัวละคร</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'sans-serif'],
+                    },
+                    colors: {
+                        pink: {
+                            50: '#fff5f7',
+                            100: '#ffe4e9',
+                            200: '#ffcdd7',
+                            300: '#ffa4b8',
+                            400: '#ff7092',
+                            500: '#f43f6b',
+                            600: '#e11d50',
+                        }
+                    },
+                    boxShadow: {
+                        'soft': '0 10px 30px -10px rgba(244, 63, 107, 0.15)',
+                        'card': '0 8px 24px -4px rgba(255, 164, 184, 0.2)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #fff5f7 0%, #ffe4e9 50%, #fff0f5 100%);
+            min-height: 100vh;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .fade-in {
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .blob-bg {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(60px);
+            z-index: -1;
+            opacity: 0.5;
+            animation: float 10s infinite ease-in-out;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-20px) scale(1.05); }
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #fff5f7;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #ffcdd7;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #ffa4b8;
+        }
+    </style>
+</head>
+<body class="text-slate-700 antialiased pb-16">
+    <!-- Decorative background blobs -->
+    <div class="blob-bg w-72 h-72 bg-pink-200 top-[-50px] left-[-50px]"></div>
+    <div class="blob-bg w-96 h-96 bg-rose-200 bottom-[-100px] right-[-100px]" style="animation-delay: -5s;"></div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed top-5 left-1/2 transform -translate-x-1/2 z-50 hidden transition-all duration-300">
+        <div class="bg-slate-800/90 backdrop-blur-sm text-white px-5 py-3 rounded-full shadow-lg flex items-center gap-2 text-sm font-medium">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-pink-400" id="toast-icon"></i>
+            <span id="toast-message">แจ้งเตือน</span>
+        </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 bg-pink-50/90 backdrop-blur-sm z-50 flex flex-col items-center justify-center transition-opacity duration-300">
+        <div class="w-12 h-12 border-4 border-pink-200 border-t-pink-500 rounded-full animate-spin mb-4"></div>
+        <p class="text-pink-600 font-medium animate-pulse">กำลังโหลดข้อมูลร้าน...</p>
+    </div>
+
+    <!-- Main App Container -->
+    <div class="max-w-4xl mx-auto px-4 pt-4 sm:pt-8">
+        <!-- Top Navigation -->
+        <header class="flex justify-between items-center mb-6">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="showView('customer')">
+                <div class="w-9 h-9 bg-gradient-to-br from-pink-400 to-rose-500 rounded-2xl flex items-center justify-center text-white shadow-md">
+                    <i data-lucide="package-heart" class="w-5 h-5"></i>
+                </div>
+                <span class="font-bold text-pink-600 text-lg hidden sm:inline" id="nav-shop-name">ร้านของจอจอ</span>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <button id="btn-switch-customer" onclick="showView('customer')" class="hidden px-4 py-2 bg-white/80 hover:bg-white text-pink-600 rounded-full text-sm font-medium shadow-sm border border-pink-100 transition flex items-center gap-1.5">
+                    <i data-lucide="search" class="w-4 h-4"></i> หน้าลูกค้า
+                </button>
+                <button id="btn-admin-toggle" onclick="handleAdminButton()" class="px-4 py-2 bg-white/80 hover:bg-pink-50 text-slate-600 hover:text-pink-600 rounded-full text-xs sm:text-sm font-medium shadow-sm border border-pink-100 transition flex items-center gap-1.5">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-pink-400"></i>
+                    <span id="admin-btn-text">จัดการออเดอร์ (แอดมิน)</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- ==================== CUSTOMER VIEW ==================== -->
+        <main id="view-customer" class="fade-in">
+            <!-- Hero Banner -->
+            <div class="bg-gradient-to-br from-pink-400 via-rose-400 to-pink-500 rounded-3xl p-6 sm:p-10 text-center text-white shadow-soft relative overflow-hidden mb-8">
+                <div class="absolute top-0 right-0 -mr-10 -mt-10 w-40 h-40 bg-white/10 rounded-full blur-xl"></div>
+                <div class="absolute bottom-0 left-0 -ml-10 -mb-10 w-32 h-32 bg-white/10 rounded-full blur-xl"></div>
+                
+                <div class="inline-flex items-center justify-center w-16 h-16 bg-white/20 backdrop-blur-md rounded-2xl mb-4 border border-white/30 shadow-inner">
+                    <i data-lucide="gift" class="w-8 h-8 text-white"></i>
+                </div>
+                <h1 id="shop-name-display" class="text-2xl sm:text-4xl font-bold mb-2 tracking-wide">ร้านของจอจอ</h1>
+                <p id="shop-welcome-display" class="text-pink-50 text-sm sm:text-base max-w-lg mx-auto opacity-95">
+                    ยินดีต้อนรับสู่ร้านของจอจอ เช็คสถานะตัวละครของคุณได้ง่ายๆ ตลอด 24 ชั่วโมงค่ะ 💕
+                </p>
+            </div>
+
+            <!-- Search Box Card -->
+            <div class="bg-white/90 backdrop-blur-md rounded-3xl p-5 sm:p-8 shadow-card border border-white mb-8">
+                <label for="search-input" class="block text-sm font-medium text-slate-600 mb-3 text-center sm:text-left flex items-center justify-center sm:justify-start gap-2">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-pink-400"></i>
+                    กรอกชื่อตัวละคร / อาชีพ / เลขที่ออเดอร์
+                </label>
+                <form onsubmit="handleSearch(event)" class="flex flex-col sm:flex-row gap-3">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-5 h-5 text-pink-300 absolute left-4 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="search-input" placeholder="เช่น MochiPriest, Lord Knight, ORD-001" 
+                            class="w-full pl-12 pr-4 py-4 rounded-2xl bg-pink-50/50 border-2 border-pink-100 focus:border-pink-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-pink-100 transition text-slate-700 placeholder-pink-300 text-base">
+                    </div>
+                    <button type="submit" class="px-8 py-4 bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-semibold rounded-2xl shadow-md hover:shadow-lg transform active:scale-95 transition flex items-center justify-center gap-2 whitespace-nowrap">
+                        <i data-lucide="search-check" class="w-5 h-5"></i>
+                        เช็คสถานะ
+                    </button>
+                </form>
+
+                <!-- Quick Example Tags -->
+                <div class="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-slate-400">
+                    <span>ลองค้นหาตัวอย่าง:</span>
+                    <button type="button" onclick="quickSearch('MochiPriest')" class="px-3 py-1 bg-pink-50 hover:bg-pink-100 text-pink-500 rounded-full border border-pink-100 transition">MochiPriest</button>
+                    <button type="button" onclick="quickSearch('ShadowMonk')" class="px-3 py-1 bg-pink-50 hover:bg-pink-100 text-pink-500 rounded-full border border-pink-100 transition">ShadowMonk</button>
+                    <button type="button" onclick="quickSearch('ORD-003')" class="px-3 py-1 bg-pink-50 hover:bg-pink-100 text-pink-500 rounded-full border border-pink-100 transition">ORD-003</button>
+                </div>
+            </div>
+
+            <!-- Search Results Container -->
+            <div id="search-results" class="space-y-6">
+                <!-- Default friendly empty state before searching -->
+                <div id="search-hint" class="text-center py-8 px-4">
+                    <div class="w-20 h-20 bg-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm border border-pink-100">
+                        <i data-lucide="gamepad-2" class="w-10 h-10 text-pink-300"></i>
+                    </div>
+                    <h3 class="text-slate-600 font-medium mb-1">พร้อมตรวจสอบสถานะตัวละครของคุณ</h3>
+                    <p class="text-slate-400 text-sm">พิมพ์ชื่อตัวละครหรือเลขออเดอร์ด้านบน หรือกดที่ตัวอย่างได้เลยค่ะ</p>
+                </div>
+            </div>
+        </main>
+
+        <!-- ==================== ADMIN VIEW ==================== -->
+        <section id="view-admin" class="hidden fade-in">
+            <!-- Admin Header & Tabs -->
+            <div class="bg-white/90 backdrop-blur-md rounded-3xl p-4 sm:p-6 shadow-card border border-white mb-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 pb-5 border-b border-pink-100">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="layout-dashboard" class="w-6 h-6 text-pink-500"></i>
+                            ระบบจัดการหลังบ้าน - ร้านของจอจอ
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">ข้อมูลทุกอย่างจะอัปเดตให้ลูกค้าเห็นแบบเรียลไทม์ทันที</p>
+                    </div>
+                    <button onclick="logoutAdmin()" class="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-medium transition flex items-center justify-center gap-1.5 self-start sm:self-auto">
+                        <i data-lucide="log-out" class="w-4 h-4"></i> ออกจากระบบแอดมิน
+                    </button>
+                </div>
+
+                <!-- Summary Stats -->
+                <div class="grid grid-cols-3 gap-3 mb-5">
+                    <div class="bg-pink-50/70 rounded-2xl p-3 sm:p-4 border border-pink-100 text-center sm:text-left">
+                        <p class="text-xs text-slate-500">ออเดอร์ทั้งหมด</p>
+                        <p class="text-2xl font-bold text-pink-600" id="stat-total">0</p>
+                    </div>
+                    <div class="bg-orange-50/80 rounded-2xl p-3 sm:p-4 border border-orange-100 text-center sm:text-left">
+                        <p class="text-xs text-orange-600/80">กำลังดำเนินการ</p>
+                        <p class="text-2xl font-bold text-orange-500" id="stat-progress">0</p>
+                    </div>
+                    <div class="bg-emerald-50/80 rounded-2xl p-3 sm:p-4 border border-emerald-100 text-center sm:text-left">
+                        <p class="text-xs text-emerald-600/80">สำเร็จแล้ว</p>
+                        <p class="text-2xl font-bold text-emerald-500" id="stat-done">0</p>
+                    </div>
+                </div>
+
+                <!-- Tabs -->
+                <div class="flex gap-2 overflow-x-auto pb-1">
+                    <button onclick="switchAdminTab('orders')" id="tab-orders" class="px-5 py-2.5 rounded-xl text-sm font-medium bg-pink-500 text-white shadow-sm transition whitespace-nowrap flex items-center gap-1.5">
+                        <i data-lucide="list-ordered" class="w-4 h-4"></i> รายการออเดอร์ทั้งหมด
+                    </button>
+                    <button onclick="switchAdminTab('add')" id="tab-add" class="px-5 py-2.5 rounded-xl text-sm font-medium bg-pink-50 text-pink-600 hover:bg-pink-100 transition whitespace-nowrap flex items-center gap-1.5">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i> เพิ่มออเดอร์ใหม่
+                    </button>
+                    <button onclick="switchAdminTab('settings')" id="tab-settings" class="px-5 py-2.5 rounded-xl text-sm font-medium bg-pink-50 text-pink-600 hover:bg-pink-100 transition whitespace-nowrap flex items-center gap-1.5">
+                        <i data-lucide="settings" class="w-4 h-4"></i> ตั้งค่าร้าน & PIN
+                    </button>
+                </div>
+            </div>
+
+            <!-- Admin Tab 1: Orders List -->
+            <div id="admin-panel-orders" class="space-y-4">
+                <div class="bg-white/90 rounded-2xl p-3 shadow-sm border border-pink-100 flex items-center gap-2">
+                    <i data-lucide="search" class="w-4 h-4 text-pink-400 ml-2"></i>
+                    <input type="text" id="admin-filter-input" oninput="renderAdminOrders()" placeholder="ค้นหาชื่อตัวละคร อาชีพ หรือเลขออเดอร์..." class="w-full bg-transparent text-sm focus:outline-none py-1">
+                </div>
+                <div id="admin-orders-list" class="grid grid-cols-1 gap-4">
+                    <!-- Orders populated by JS -->
+                </div>
+            </div>
+
+            <!-- Admin Tab 2: Add / Edit Order Form -->
+            <div id="admin-panel-add" class="hidden bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 shadow-card border border-white">
+                <h3 id="form-order-title" class="text-lg font-bold text-slate-800 mb-5 flex items-center gap-2">
+                    <i data-lucide="plus-circle" class="w-5 h-5 text-pink-500"></i> เพิ่มออเดอร์ใหม่
+                </h3>
+                <form onsubmit="saveOrder(event)" class="space-y-4">
+                    <input type="hidden" id="order-doc-id">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1.5">เลขที่ออเดอร์ <span class="text-rose-500">*</span></label>
+                            <input type="text" id="order-id-input" required placeholder="เช่น ORD-004" class="w-full px-4 py-2.5 rounded-xl bg-pink-50/40 border border-pink-200 focus:border-pink-400 focus:bg-white focus:outline-none text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1.5">สถานะตัวละคร <span class="text-rose-500">*</span></label>
+                            <select id="order-status-input" class="w-full px-4 py-2.5 rounded-xl bg-pink-50/40 border border-pink-200 focus:border-pink-400 focus:bg-white focus:outline-none text-sm font-medium">
+                                <option value="in_progress">กำลังดำเนินการ</option>
+                                <option value="completed">สำเร็จแล้ว</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1.5">ชื่อตัวละคร (Character Name) <span class="text-rose-500">*</span></label>
+                            <input type="text" id="order-char-input" required placeholder="เช่น MochiPriest" class="w-full px-4 py-2.5 rounded-xl bg-pink-50/40 border border-pink-200 focus:border-pink-400 focus:bg-white focus:outline-none text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1.5">อาชีพ (Class) <span class="text-rose-500">*</span></label>
+                            <input type="text" id="order-class-input" required placeholder="เช่น Priest, Monk, Lord Knight" class="w-full px-4 py-2.5 rounded-xl bg-pink-50/40 border border-pink-200 focus:border-pink-400 focus:bg-white focus:outline-none text-sm">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1.5">Exp (เลเวล / % ปัจจุบัน - เป้าหมาย) <span class="text-rose-500">*</span></label>
+                            <input type="text" id="order-exp-input" required placeholder="เช่น Lv.85 (60%) / เป้าหมาย 99" class="w-full px-4 py-2.5 rounded-xl bg-pink-50/40 border border-pink-200 focus:border-pink-400 focus:bg-white focus:outline-none text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1.5">Job (เลเวล / % ปัจจุบัน - เป้าหมาย) <span class="text-rose-500">*</span></label>
+                            <input type="text" id="order-job-input" required placeholder="เช่น Job 50 (85%) / เป้าหมาย 70" class="w-full px-4 py-2.5 rounded-xl bg-pink-50/40 border border-pink-200 focus:border-pink-400 focus:bg-white focus:outline-none text-sm">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1.5">หมายเหตุจากทางร้าน (ถ้ามี)</label>
+                        <textarea id="order-note-input" rows="2" placeholder="เช่น ฟาร์มอยู่แมพ Geffenia ค่ะ" class="w-full px-4 py-2.5 rounded-xl bg-pink-50/40 border border-pink-200 focus:border-pink-400 focus:bg-white focus:outline-none text-sm"></textarea>
+                    </div>
+
+                    <div class="flex gap-3 pt-2">
+                        <button type="submit" class="flex-1 sm:flex-none px-8 py-3 bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-semibold rounded-xl shadow-md transition">
+                            บันทึกออเดอร์
+                        </button>
+                        <button type="button" onclick="resetOrderForm(); switchAdminTab('orders')" class="px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-xl transition">
+                            ยกเลิก
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Admin Tab 3: Shop Settings -->
+            <div id="admin-panel-settings" class="hidden bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 shadow-card border border-white">
+                <h3 class="text-lg font-bold text-slate-800 mb-5 flex items-center gap-2">
+                    <i data-lucide="store" class="w-5 h-5 text-pink-500"></i> ตั้งค่าข้อมูลร้านค้า & รหัสผ่าน
+                </h3>
+                <form onsubmit="saveSettings(event)" class="space-y-5 max-w-lg">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1.5">ชื่อร้านค้า</label>
+                        <input type="text" id="setting-shop-name" required class="w-full px-4 py-2.5 rounded-xl bg-pink-50/40 border border-pink-200 focus:border-pink-400 focus:bg-white focus:outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1.5">ข้อความต้อนรับใต้ชื่อร้าน</label>
+                        <textarea id="setting-welcome" rows="2" required class="w-full px-4 py-2.5 rounded-xl bg-pink-50/40 border border-pink-200 focus:border-pink-400 focus:bg-white focus:outline-none text-sm"></textarea>
+                    </div>
+                    <div class="pt-4 border-t border-pink-100">
+                        <label class="block text-xs font-medium text-slate-600 mb-1.5">รหัส PIN สำหรับเข้าหน้าแอดมิน</label>
+                        <input type="password" id="setting-pin" maxlength="6" placeholder="เช่น 1234" class="w-full px-4 py-2.5 rounded-xl bg-pink-50/40 border border-pink-200 focus:border-pink-400 focus:bg-white focus:outline-none text-sm tracking-widest">
+                        <p class="text-xs text-slate-400 mt-1">ค่าเริ่มต้นคือ 1234 (เว้นว่างไว้หากไม่ต้องการเปลี่ยน)</p>
+                    </div>
+                    <button type="submit" class="px-8 py-3 bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-semibold rounded-xl shadow-md transition">
+                        บันทึกการตั้งค่า
+                    </button>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <!-- ==================== MODALS ==================== -->
+    <!-- PIN Login Modal -->
+    <div id="modal-pin" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-sm w-full shadow-2xl border border-pink-100 text-center fade-in">
+            <div class="w-14 h-14 bg-pink-100 text-pink-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="lock" class="w-7 h-7"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-800 mb-1">เข้าสู่ระบบแอดมิน</h3>
+            <p class="text-xs text-slate-400 mb-5">กรอกรหัส PIN เพื่อจัดการออเดอร์ (เริ่มต้น: 1234)</p>
+            <form onsubmit="verifyPin(event)">
+                <input type="password" id="pin-input" maxlength="6" inputmode="numeric" placeholder="••••" 
+                    class="w-full text-center text-2xl tracking-[0.5em] font-bold py-3 px-4 rounded-2xl bg-pink-50 border-2 border-pink-100 focus:border-pink-400 focus:bg-white focus:outline-none mb-4">
+                <p id="pin-error" class="text-xs text-rose-500 mb-3 hidden">รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่ค่ะ</p>
+                <div class="flex gap-2">
+                    <button type="button" onclick="closeModal('modal-pin')" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-xl text-sm transition">ยกเลิก</button>
+                    <button type="submit" class="flex-1 py-3 bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-semibold rounded-xl text-sm shadow-md transition">เข้าสู่ระบบ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Confirm Delete Modal -->
+    <div id="modal-delete" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-pink-100 text-center fade-in">
+            <div class="w-14 h-14 bg-rose-100 text-rose-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="trash-2" class="w-7 h-7"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-800 mb-1">ยืนยันการลบออเดอร์?</h3>
+            <p class="text-sm text-slate-500 mb-6" id="delete-modal-text">ข้อมูลออเดอร์นี้จะถูกลบถาวร</p>
+            <div class="flex gap-2">
+                <button type="button" onclick="closeModal('modal-delete')" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium rounded-xl text-sm transition">ยกเลิก</button>
+                <button type="button" onclick="confirmDeleteOrder()" class="flex-1 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-semibold rounded-xl text-sm shadow-md transition">ลบข้อมูล</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="text-center text-xs text-slate-400 mt-12 px-4">
+        <p>© <span id="footer-shop-name">ร้านของจอจอ</span> • ระบบเช็คสถานะตัวละครอัตโนมัติ</p>
+    </footer>
+
+    <!-- Firebase SDK & Application Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, doc, setDoc, getDoc, collection, onSnapshot, 
+            addDoc, updateDoc, deleteDoc, serverTimestamp 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global App State
+        let db, auth, currentUser;
+        let allOrders = [];
+        let shopSettings = {
+            shopName: 'ร้านของจอจอ',
+            welcomeMessage: 'ยินดีต้อนรับสู่ร้านของจอจอ เช็คสถานะตัวละครของคุณได้ง่ายๆ ตลอด 24 ชั่วโมงค่ะ 💕',
+            adminPin: '1234'
+        };
+        let isAdminLoggedIn = false;
+        let deleteTargetId = null;
+
+        // Environment Config
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sweet-order-tracker';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+        const STATUS_MAP = {
+            in_progress: {
+                label: 'กำลังดำเนินการ',
+                badgeClass: 'bg-gradient-to-r from-orange-100 to-rose-100 text-orange-600 border border-orange-200',
+                dotClass: 'bg-orange-500 animate-ping',
+                staticDotClass: 'bg-orange-500',
+                icon: 'loader',
+                desc: 'ทีมงานกำลังดูแลและปั้นตัวละครให้คุณอยู่นะคะ ✨'
+            },
+            completed: {
+                label: 'สำเร็จแล้ว',
+                badgeClass: 'bg-emerald-100 text-emerald-700 border border-emerald-200',
+                dotClass: 'hidden',
+                staticDotClass: 'bg-emerald-500',
+                icon: 'check-circle-2',
+                desc: 'ดำเนินการเสร็จเรียบร้อยแล้ว! ขอบคุณที่ใช้บริการนะคะ 💖'
+            }
+        };
+
+        // Initialize Firebase & Start Listeners
+        async function initApp() {
+            lucide.createIcons();
+            
+            // Check URL parameter for direct order tracking link
+            const urlParams = new URLSearchParams(window.location.search);
+            const queryOrder = urlParams.get('order');
+
+            if (!firebaseConfig) {
+                console.warn('No Firebase config found. Loading fallback data.');
+                allOrders = getSampleOrders();
+                hideLoading();
+                if (queryOrder) quickSearch(queryOrder);
+                return;
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                await setupRealtimeListeners(queryOrder);
+            } catch (error) {
+                console.error("Init error:", error);
+                showToast("ไม่สามารถเชื่อมต่อฐานข้อมูลได้ กรุณาลองรีเฟรชหน้าเว็บ", "alert-circle");
+                hideLoading();
+            }
+        }
+
+        function getSampleOrders() {
+            return [
+                {
+                    id: 'sample-char-1',
+                    orderId: 'ORD-001',
+                    characterName: 'MochiPriest',
+                    charClass: 'Priest',
+                    exp: 'Lv.92 (45%) → เป้าหมาย Lv.99',
+                    job: 'Job 50 (100%) → เป้าหมาย Job 50',
+                    status: 'in_progress',
+                    note: 'กำลังเก็บเลเวลอยู่ที่แมพ Anubis นะคะ',
+                    updatedAt: new Date().toISOString()
+                },
+                {
+                    id: 'sample-char-2',
+                    orderId: 'ORD-002',
+                    characterName: 'ShadowMonk',
+                    charClass: 'Monk',
+                    exp: 'Lv.85 (78%) → เป้าหมาย Lv.90',
+                    job: 'Job 42 (30%) → เป้าหมาย Job 50',
+                    status: 'in_progress',
+                    note: 'คาดว่าจะสำเร็จภายในเย็นนี้ค่ะ',
+                    updatedAt: new Date(Date.now() - 3600000).toISOString()
+                },
+                {
+                    id: 'sample-char-3',
+                    orderId: 'ORD-003',
+                    characterName: 'PinkyKnight',
+                    charClass: 'Lord Knight',
+                    exp: 'Lv.99 (0%) → สำเร็จตามเป้าหมาย',
+                    job: 'Job 70 (100%) → สำเร็จตามเป้าหมาย',
+                    status: 'completed',
+                    note: 'ตัวละครเลเวลตันเรียบร้อย สามารถเข้าเล่นได้เลยค่ะ 💕',
+                    updatedAt: new Date(Date.now() - 7200000).toISOString()
+                }
+            ];
+        }
+
+        async function setupRealtimeListeners(initialQuery) {
+            if (!currentUser) return;
+
+            // 1. Settings Listener
+            const settingsRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'main');
+            onSnapshot(settingsRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    shopSettings = { ...shopSettings, ...docSnap.data() };
+                } else {
+                    // Create default settings
+                    setDoc(settingsRef, shopSettings).catch(console.error);
+                }
+                applyShopSettings();
+            }, (error) => {
+                console.error("Settings snapshot error:", error);
+            });
+
+            // 2. Orders Listener
+            const ordersCol = collection(db, 'artifacts', appId, 'public', 'data', 'orders');
+            onSnapshot(ordersCol, async (snapshot) => {
+                if (snapshot.empty) {
+                    // Seed sample orders on very first run
+                    const samples = getSampleOrders();
+                    for (const s of samples) {
+                        const { id, ...data } = s;
+                        await setDoc(doc(ordersCol, id), data).catch(console.error);
+                    }
+                    return;
+                }
+
+                allOrders = snapshot.docs.map(d => ({
+                    id: d.id,
+                    ...d.data()
+                }));
+
+                // Sort newest updated first in memory
+                allOrders.sort((a, b) => {
+                    const timeA = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+                    const timeB = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+                    return timeB - timeA;
+                });
+
+                hideLoading();
+                updateAdminStats();
+                if (isAdminLoggedIn) {
+                    renderAdminOrders();
+                }
+
+                // Refresh active search if customer already typed something
+                const searchVal = document.getElementById('search-input').value.trim();
+                if (initialQuery && !searchVal) {
+                    quickSearch(initialQuery);
+                    initialQuery = null;
+                } else if (searchVal) {
+                    performSearch(searchVal);
+                }
+            }, (error) => {
+                console.error("Orders snapshot error:", error);
+                hideLoading();
+            });
+        }
+
+        function hideLoading() {
+            const loader = document.getElementById('loading-overlay');
+            loader.style.opacity = '0';
+            setTimeout(() => loader.classList.add('hidden'), 300);
+        }
+
+        function applyShopSettings() {
+            document.title = `${shopSettings.shopName} - เช็คสถานะออเดอร์`;
+            document.getElementById('nav-shop-name').textContent = shopSettings.shopName;
+            document.getElementById('shop-name-display').textContent = shopSettings.shopName;
+            document.getElementById('shop-welcome-display').textContent = shopSettings.welcomeMessage;
+            document.getElementById('footer-shop-name').textContent = shopSettings.shopName;
+
+            // Populate settings form inputs
+            document.getElementById('setting-shop-name').value = shopSettings.shopName;
+            document.getElementById('setting-welcome').value = shopSettings.welcomeMessage;
+        }
+
+        // ==================== CUSTOMER FUNCTIONS ====================
+        window.handleSearch = function(e) {
+            e.preventDefault();
+            const query = document.getElementById('search-input').value.trim();
+            if (!query) {
+                showToast('กรุณากรอกชื่อตัวละคร หรือเลขออเดอร์ค่ะ', 'info');
+                return;
+            }
+            performSearch(query);
+        };
+
+        window.quickSearch = function(term) {
+            document.getElementById('search-input').value = term;
+            performSearch(term);
+        };
+
+        function performSearch(query) {
+            const q = query.toLowerCase();
+            const results = allOrders.filter(o => 
+                (o.orderId && o.orderId.toLowerCase().includes(q)) ||
+                (o.characterName && o.characterName.toLowerCase().includes(q)) ||
+                (o.charClass && o.charClass.toLowerCase().includes(q))
+            );
+
+            const container = document.getElementById('search-results');
+            if (results.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white/90 rounded-3xl p-8 text-center shadow-card border border-pink-100 fade-in">
+                        <div class="w-16 h-16 bg-pink-50 rounded-full flex items-center justify-center mx-auto mb-3 text-pink-400">
+                            <i data-lucide="search-x" class="w-8 h-8"></i>
+                        </div>
+                        <h3 class="font-bold text-slate-700 mb-1">ไม่พบข้อมูล "${escapeHtml(query)}"</h3>
+                        <p class="text-sm text-slate-400">กรุณาตรวจสอบชื่อตัวละคร อาชีพ หรือเลขที่ออเดอร์อีกครั้งนะคะ</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = results.map(order => renderOrderCardCustomer(order)).join('');
+            lucide.createIcons();
+        }
+
+        function renderOrderCardCustomer(order) {
+            const statusKey = order.status === 'completed' ? 'completed' : 'in_progress';
+            const statusInfo = STATUS_MAP[statusKey];
+            const isCompleted = statusKey === 'completed';
+
+            const updatedTime = order.updatedAt 
+                ? new Date(order.updatedAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })
+                : '-';
+
+            return `
+                <div class="bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 shadow-card border border-white fade-in relative overflow-hidden">
+                    <!-- Top accent bar -->
+                    <div class="absolute top-0 left-0 right-0 h-1.5 ${isCompleted ? 'bg-gradient-to-r from-emerald-300 to-teal-400' : 'bg-gradient-to-r from-orange-300 via-pink-400 to-rose-400'}"></div>
+
+                    <!-- Header -->
+                    <div class="flex flex-wrap items-start justify-between gap-3 pb-5 border-b border-pink-100">
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 rounded-2xl flex items-center justify-center ${isCompleted ? 'bg-emerald-50 text-emerald-500' : 'bg-pink-50 text-pink-500'} border border-white shadow-sm">
+                                <i data-lucide="swords" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-2 mb-0.5">
+                                    <span class="px-2.5 py-0.5 bg-pink-100 text-pink-600 rounded-full text-[11px] font-bold tracking-wide">${escapeHtml(order.orderId)}</span>
+                                    <span class="px-2.5 py-0.5 bg-purple-50 text-purple-600 rounded-full text-[11px] font-semibold border border-purple-100">${escapeHtml(order.charClass || '-')}</span>
+                                </div>
+                                <h3 class="text-xl font-bold text-slate-800">${escapeHtml(order.characterName || '-')}</h3>
+                            </div>
+                        </div>
+
+                        <!-- Status Badge -->
+                        <div class="px-4 py-2 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-sm ${statusInfo.badgeClass}">
+                            <span class="relative flex h-2.5 w-2.5">
+                                <span class="absolute inline-flex h-full w-full rounded-full opacity-75 ${statusInfo.dotClass}"></span>
+                                <span class="relative inline-flex rounded-full h-2.5 w-2.5 ${statusInfo.staticDotClass}"></span>
+                            </span>
+                            ${statusInfo.label}
+                        </div>
+                    </div>
+
+                    <!-- Status Banner Text -->
+                    <div class="my-5 text-center text-xs sm:text-sm rounded-2xl py-2.5 px-4 border ${
+                        isCompleted 
+                            ? 'bg-emerald-50/70 text-emerald-600 border-emerald-100' 
+                            : 'bg-orange-50/70 text-orange-600 border-orange-100'
+                    }">
+                        ${statusInfo.desc}
+                    </div>
+
+                    <!-- Exp & Job Stats Grid -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+                        <div class="bg-gradient-to-br from-pink-50/80 to-rose-50/50 rounded-2xl p-4 border border-pink-100">
+                            <div class="flex items-center gap-2 text-xs font-semibold text-pink-500 mb-1.5">
+                                <i data-lucide="star" class="w-4 h-4 fill-pink-200"></i>
+                                EXP
+                            </div>
+                            <p class="text-base font-bold text-slate-700">${escapeHtml(order.exp || '-')}</p>
+                        </div>
+                        <div class="bg-gradient-to-br from-purple-50/80 to-pink-50/50 rounded-2xl p-4 border border-purple-100">
+                            <div class="flex items-center gap-2 text-xs font-semibold text-purple-500 mb-1.5">
+                                <i data-lucide="sparkles" class="w-4 h-4 fill-purple-200"></i>
+                                JOB
+                            </div>
+                            <p class="text-base font-bold text-slate-700">${escapeHtml(order.job || '-')}</p>
+                        </div>
+                    </div>
+
+                    <!-- Note -->
+                    ${order.note ? `
+                        <div class="bg-slate-50/80 rounded-2xl p-4 border border-slate-100 text-sm mb-4">
+                            <p class="text-xs text-slate-400 mb-1 flex items-center gap-1"><i data-lucide="message-circle-heart" class="w-3.5 h-3.5 text-pink-400"></i> หมายเหตุจากทางร้าน</p>
+                            <p class="font-medium text-slate-700 whitespace-pre-line">${escapeHtml(order.note)}</p>
+                        </div>
+                    ` : ''}
+
+                    <!-- Footer Info -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-pink-50 text-xs text-slate-400">
+                        <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5"></i> อัปเดตล่าสุด: ${updatedTime}</span>
+                        <button onclick="copyTrackingLink('${escapeHtml(order.characterName || order.orderId)}')" class="text-pink-500 hover:text-pink-600 font-medium flex items-center gap-1 transition">
+                            <i data-lucide="share-2" class="w-3.5 h-3.5"></i> คัดลอกลิงก์เช็คสถานะ
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ==================== VIEW NAVIGATION & ADMIN AUTH ====================
+        window.showView = function(view) {
+            if (view === 'admin') {
+                document.getElementById('view-customer').classList.add('hidden');
+                document.getElementById('view-admin').classList.remove('hidden');
+                document.getElementById('btn-switch-customer').classList.remove('hidden');
+                document.getElementById('btn-admin-toggle').classList.add('hidden');
+                renderAdminOrders();
+            } else {
+                document.getElementById('view-admin').classList.add('hidden');
+                document.getElementById('view-customer').classList.remove('hidden');
+                document.getElementById('btn-switch-customer').classList.add('hidden');
+                document.getElementById('btn-admin-toggle').classList.remove('hidden');
+            }
+            lucide.createIcons();
+        };
+
+        window.handleAdminButton = function() {
+            if (isAdminLoggedIn) {
+                showView('admin');
+            } else {
+                document.getElementById('pin-input').value = '';
+                document.getElementById('pin-error').classList.add('hidden');
+                document.getElementById('modal-pin').classList.remove('hidden');
+                setTimeout(() => document.getElementById('pin-input').focus(), 100);
+            }
+        };
+
+        window.verifyPin = function(e) {
+            e.preventDefault();
+            const entered = document.getElementById('pin-input').value.trim();
+            if (entered === String(shopSettings.adminPin || '1234')) {
+                isAdminLoggedIn = true;
+                closeModal('modal-pin');
+                showView('admin');
+                showToast('เข้าสู่ระบบแอดมินเรียบร้อยค่ะ');
+            } else {
+                document.getElementById('pin-error').classList.remove('hidden');
+            }
+        };
+
+        window.logoutAdmin = function() {
+            isAdminLoggedIn = false;
+            showView('customer');
+            showToast('ออกจากระบบแอดมินแล้วค่ะ');
+        };
+
+        window.closeModal = function(id) {
+            document.getElementById(id).classList.add('hidden');
+        };
+
+        // ==================== ADMIN PANEL FUNCTIONS ====================
+        window.switchAdminTab = function(tab) {
+            ['orders', 'add', 'settings'].forEach(t => {
+                document.getElementById(`admin-panel-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`tab-${t}`);
+                btn.className = "px-5 py-2.5 rounded-xl text-sm font-medium bg-pink-50 text-pink-600 hover:bg-pink-100 transition whitespace-nowrap flex items-center gap-1.5";
+            });
+
+            document.getElementById(`admin-panel-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-${tab}`).className = "px-5 py-2.5 rounded-xl text-sm font-medium bg-pink-500 text-white shadow-sm transition whitespace-nowrap flex items-center gap-1.5";
+            
+            if (tab === 'add' && !document.getElementById('order-doc-id').value) {
+                resetOrderForm();
+            }
+            lucide.createIcons();
+        };
+
+        function updateAdminStats() {
+            document.getElementById('stat-total').textContent = allOrders.length;
+            document.getElementById('stat-progress').textContent = allOrders.filter(o => o.status !== 'completed').length;
+            document.getElementById('stat-done').textContent = allOrders.filter(o => o.status === 'completed').length;
+        }
+
+        window.renderAdminOrders = function() {
+            const filter = (document.getElementById('admin-filter-input').value || '').toLowerCase();
+            const list = allOrders.filter(o => 
+                (o.orderId && o.orderId.toLowerCase().includes(filter)) ||
+                (o.characterName && o.characterName.toLowerCase().includes(filter)) ||
+                (o.charClass && o.charClass.toLowerCase().includes(filter))
+            );
+
+            const container = document.getElementById('admin-orders-list');
+            if (list.length === 0) {
+                container.innerHTML = `<div class="bg-white/80 rounded-2xl p-8 text-center text-slate-400 text-sm">ยังไม่มีรายการออเดอร์ที่ค้นหา</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(o => {
+                const isDone = o.status === 'completed';
+                return `
+                <div class="bg-white/95 rounded-2xl p-4 sm:p-5 shadow-sm border border-pink-100 flex flex-col gap-3">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-2.5 py-0.5 bg-pink-100 text-pink-600 rounded-lg text-xs font-bold">${escapeHtml(o.orderId)}</span>
+                                <span class="font-bold text-slate-800 text-base">${escapeHtml(o.characterName || '-')}</span>
+                                <span class="px-2 py-0.5 bg-purple-50 text-purple-600 rounded-lg text-xs font-medium border border-purple-100">${escapeHtml(o.charClass || '-')}</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 mt-2 text-xs text-slate-600">
+                                <p>⭐ <span class="font-semibold text-pink-600">Exp:</span> ${escapeHtml(o.exp || '-')}</p>
+                                <p>✨ <span class="font-semibold text-purple-600">Job:</span> ${escapeHtml(o.job || '-')}</p>
+                            </div>
+                            ${o.note ? `<p class="text-xs text-slate-400 mt-1.5">📝 ${escapeHtml(o.note)}</p>` : ''}
+                        </div>
+
+                        <!-- One-click status toggle button -->
+                        <button onclick="toggleOrderStatus('${o.id}', '${isDone ? 'in_progress' : 'completed'}')" 
+                            title="คลิกเพื่อสลับสถานะ"
+                            class="px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 shadow-sm border ${
+                                isDone 
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200' 
+                                    : 'bg-orange-50 hover:bg-orange-100 text-orange-600 border-orange-200'
+                            }">
+                            <span class="w-2 h-2 rounded-full ${isDone ? 'bg-emerald-500' : 'bg-orange-500 animate-pulse'}"></span>
+                            ${isDone ? 'สำเร็จแล้ว' : 'กำลังดำเนินการ'}
+                            <i data-lucide="repeat" class="w-3.5 h-3.5 opacity-60"></i>
+                        </button>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-end gap-1.5 pt-3 border-t border-pink-50 text-xs">
+                        <button onclick="copyCustomerMessage('${o.id}')" class="px-3 py-1.5 bg-pink-50 hover:bg-pink-100 text-pink-600 rounded-lg font-medium transition flex items-center gap-1">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i> คัดลอกสรุปแจ้งลูกค้า
+                        </button>
+                        <button onclick="editOrder('${o.id}')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg font-medium transition flex items-center gap-1">
+                            <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> แก้ไข
+                        </button>
+                        <button onclick="promptDeleteOrder('${o.id}', '${escapeHtml(o.characterName || o.orderId)}')" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg font-medium transition flex items-center gap-1">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> ลบ
+                        </button>
+                    </div>
+                </div>
+            `}).join('');
+            lucide.createIcons();
+        };
+
+        window.resetOrderForm = function() {
+            document.getElementById('order-doc-id').value = '';
+            document.getElementById('form-order-title').innerHTML = `<i data-lucide="plus-circle" class="w-5 h-5 text-pink-500"></i> เพิ่มออเดอร์ใหม่`;
+            const nextNum = String(allOrders.length + 1).padStart(3, '0');
+            document.getElementById('order-id-input').value = `ORD-${nextNum}`;
+            document.getElementById('order-status-input').value = 'in_progress';
+            document.getElementById('order-char-input').value = '';
+            document.getElementById('order-class-input').value = '';
+            document.getElementById('order-exp-input').value = '';
+            document.getElementById('order-job-input').value = '';
+            document.getElementById('order-note-input').value = '';
+        };
+
+        window.editOrder = function(docId) {
+            const order = allOrders.find(o => o.id === docId);
+            if (!order) return;
+            document.getElementById('order-doc-id').value = order.id;
+            document.getElementById('form-order-title').innerHTML = `<i data-lucide="edit-3" class="w-5 h-5 text-pink-500"></i> แก้ไขออเดอร์ ${escapeHtml(order.orderId)}`;
+            document.getElementById('order-id-input').value = order.orderId || '';
+            document.getElementById('order-status-input').value = order.status === 'completed' ? 'completed' : 'in_progress';
+            document.getElementById('order-char-input').value = order.characterName || '';
+            document.getElementById('order-class-input').value = order.charClass || '';
+            document.getElementById('order-exp-input').value = order.exp || '';
+            document.getElementById('order-job-input').value = order.job || '';
+            document.getElementById('order-note-input').value = order.note || '';
+            switchAdminTab('add');
+        };
+
+        window.saveOrder = async function(e) {
+            e.preventDefault();
+            const docId = document.getElementById('order-doc-id').value;
+            const payload = {
+                orderId: document.getElementById('order-id-input').value.trim(),
+                status: document.getElementById('order-status-input').value,
+                characterName: document.getElementById('order-char-input').value.trim(),
+                charClass: document.getElementById('order-class-input').value.trim(),
+                exp: document.getElementById('order-exp-input').value.trim(),
+                job: document.getElementById('order-job-input').value.trim(),
+                note: document.getElementById('order-note-input').value.trim(),
+                updatedAt: new Date().toISOString()
+            };
+
+            try {
+                const ordersCol = collection(db, 'artifacts', appId, 'public', 'data', 'orders');
+                if (docId) {
+                    await updateDoc(doc(ordersCol, docId), payload);
+                    showToast('อัปเดตข้อมูลตัวละครเรียบร้อยค่ะ');
+                } else {
+                    await addDoc(ordersCol, payload);
+                    showToast('เพิ่มออเดอร์ใหม่เรียบร้อยค่ะ');
+                }
+                resetOrderForm();
+                switchAdminTab('orders');
+            } catch (err) {
+                console.error(err);
+                showToast('เกิดข้อผิดพลาดในการบันทึกข้อมูล', 'alert-circle');
+            }
+        };
+
+        window.toggleOrderStatus = async function(docId, newStatus) {
+            try {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'orders', docId);
+                await updateDoc(ref, {
+                    status: newStatus,
+                    updatedAt: new Date().toISOString()
+                });
+                const label = newStatus === 'completed' ? 'สำเร็จแล้ว' : 'กำลังดำเนินการ';
+                showToast(`เปลี่ยนสถานะเป็น "${label}" เรียบร้อยค่ะ`);
+            } catch (err) {
+                console.error(err);
+                showToast('ไม่สามารถอัปเดตสถานะได้', 'alert-circle');
+            }
+        };
+
+        window.promptDeleteOrder = function(docId, name) {
+            deleteTargetId = docId;
+            document.getElementById('delete-modal-text').textContent = `ต้องการลบออเดอร์ของตัวละคร "${name}" ใช่หรือไม่?`;
+            document.getElementById('modal-delete').classList.remove('hidden');
+        };
+
+        window.confirmDeleteOrder = async function() {
+            if (!deleteTargetId) return;
+            try {
+                await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'orders', deleteTargetId));
+                closeModal('modal-delete');
+                showToast('ลบออเดอร์เรียบร้อยแล้วค่ะ');
+            } catch (err) {
+                console.error(err);
+                showToast('เกิดข้อผิดพลาดในการลบ', 'alert-circle');
+            }
+            deleteTargetId = null;
+        };
+
+        window.saveSettings = async function(e) {
+            e.preventDefault();
+            const newName = document.getElementById('setting-shop-name').value.trim();
+            const newWelcome = document.getElementById('setting-welcome').value.trim();
+            const newPin = document.getElementById('setting-pin').value.trim();
+
+            const updated = {
+                shopName: newName,
+                welcomeMessage: newWelcome,
+                adminPin: newPin ? newPin : shopSettings.adminPin
+            };
+
+            try {
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'main');
+                await setDoc(ref, updated, { merge: true });
+                document.getElementById('setting-pin').value = '';
+                showToast('บันทึกการตั้งค่าร้านเรียบร้อยค่ะ');
+            } catch (err) {
+                console.error(err);
+                showToast('ไม่สามารถบันทึกการตั้งค่าได้', 'alert-circle');
+            }
+        };
+
+        // ==================== UTILITIES ====================
+        window.copyTrackingLink = function(orderId) {
+            const url = `${window.location.origin}${window.location.pathname}?order=${encodeURIComponent(orderId)}`;
+            copyText(url);
+            showToast(`คัดลอกลิงก์ออเดอร์ ${orderId} แล้วค่ะ`);
+        };
+
+        window.copyCustomerMessage = function(docId) {
+            const o = allOrders.find(x => x.id === docId);
+            if (!o) return;
+            const s = STATUS_MAP[o.status === 'completed' ? 'completed' : 'in_progress'];
+            const url = `${window.location.origin}${window.location.pathname}?order=${encodeURIComponent(o.characterName || o.orderId)}`;
+            const msg = `✨ อัปเดตสถานะตัวละคร (${o.orderId})\n👤 ชื่อตัวละคร: ${o.characterName}\n⚔️ อาชีพ: ${o.charClass}\n⭐ Exp: ${o.exp}\n💫 Job: ${o.job}\n📌 สถานะ: ${s.label}\n${o.note ? `📝 หมายเหตุ: ${o.note}\n` : ''}\nเช็คสถานะแบบเรียลไทม์ได้ที่:\n${url}`;
+            copyText(msg);
+            showToast('คัดลอกข้อความสรุปแจ้งลูกค้าแล้วค่ะ');
+        };
+
+        function copyText(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        }
+
+        function showToast(message, icon = 'check-circle-2') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = message;
+            const iconEl = document.getElementById('toast-icon');
+            iconEl.setAttribute('data-lucide', icon);
+            lucide.createIcons();
+            
+            toast.classList.remove('hidden');
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Start App
+        initApp();
+    </script>
+</body>
+</html>
